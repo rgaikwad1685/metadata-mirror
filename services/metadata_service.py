@@ -60,8 +60,8 @@ def get_lineage(table_name: str | None = None):
     if df is not None:
         return df
     return _demo(pd.DataFrame([
-        {"SOURCE_OBJECT": "data/raw/loans.csv", "TARGET_OBJECT": "BRONZE.LOANS", "TRANSFORMATION": "COPY INTO"},
-        {"SOURCE_OBJECT": "BRONZE.LOANS", "TARGET_OBJECT": "SILVER.LOANS", "TRANSFORMATION": "Type cast, dedupe"},
+        {"SOURCE_OBJECT": "data/raw/loans.csv", "TARGET_OBJECT": "BRONZE.RAW_LOANS", "TRANSFORMATION": "COPY INTO"},
+        {"SOURCE_OBJECT": "BRONZE.RAW_LOANS", "TARGET_OBJECT": "SILVER.LOANS", "TRANSFORMATION": "Type cast, dedupe"},
         {"SOURCE_OBJECT": "SILVER.LOANS", "TARGET_OBJECT": "GOLD.FACT_LOAN", "TRANSFORMATION": "Join customer"},
     ]))
 

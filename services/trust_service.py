@@ -69,7 +69,7 @@ def get_freshness():
     """)
     if df is not None:
         return df
-    return pd.DataFrame([{"TABLE_NAME": "BRONZE.PAYMENTS", "HOURS_SINCE_LOAD": 2}]).assign(DATA_LABEL=DEMO_LABEL)
+    return pd.DataFrame([{"TABLE_NAME": "BRONZE.RAW_PAYMENTS", "HOURS_SINCE_LOAD": 2}]).assign(DATA_LABEL=DEMO_LABEL)
 
 
 def run_quality_checks():

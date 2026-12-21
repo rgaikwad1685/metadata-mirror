@@ -49,6 +49,13 @@ def test_credit_scores_in_range(datasets):
     assert datasets["customers"]["credit_score"].between(300, 900).all()
 
 
+def test_no_future_payments(datasets):
+    today = gd.date.today()
+    payments = datasets["payments"]
+    assert (payments["due_date"] <= today).all()
+    assert (payments["payment_date"] <= today).all()
+
+
 def test_amounts_positive(datasets):
     assert (datasets["loans"]["principal_amount"] > 0).all()
     assert (datasets["payments"]["amount_paid"] > 0).all()

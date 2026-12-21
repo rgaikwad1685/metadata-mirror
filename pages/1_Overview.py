@@ -30,8 +30,8 @@ with right:
 
 if get_demo_view() in ("CFO", "Analyst"):
     st.subheader("Budget vs actual")
-    st.dataframe(finance_service.get_budget_vs_actual(), hide_index=True, use_container_width=True)
+    st.dataframe(finance_service.get_budget_vs_actual(), hide_index=True, width="stretch")
 
 if get_demo_view() == "Developer":
     with st.expander("Raw portfolio data"):
-        st.dataframe(portfolio, hide_index=True, use_container_width=True)
+        st.dataframe(portfolio, hide_index=True, width="stretch")

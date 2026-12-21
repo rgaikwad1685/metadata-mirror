@@ -24,17 +24,17 @@ st.subheader("Failed checks")
 if failed.empty:
     st.success("No failed checks in the latest run.")
 else:
-    st.dataframe(failed, hide_index=True, use_container_width=True)
+    st.dataframe(failed, hide_index=True, width="stretch")
 
 st.subheader("Freshness")
-st.dataframe(trust_service.get_freshness(), hide_index=True, use_container_width=True)
+st.dataframe(trust_service.get_freshness(), hide_index=True, width="stretch")
 
 with st.expander("How the trust score is calculated"):
     st.write({k: f"{int(v * 100)}%" for k, v in trust_service.TRUST_WEIGHTS.items()})
 
 if get_demo_view() == "Developer":
     st.subheader("All check results")
-    st.dataframe(results, hide_index=True, use_container_width=True)
+    st.dataframe(results, hide_index=True, width="stretch")
     if is_connected() and st.button("Run quality checks now"):
         with st.spinner("Running checks..."):
             out = trust_service.run_quality_checks()

@@ -78,18 +78,21 @@ def generate_loans(n: int, customer_ids: list[str]) -> pd.DataFrame:
 
 def generate_payments(n: int, loans: pd.DataFrame) -> pd.DataFrame:
     rows = []
+    today = date.today()
     loan_records = loans[["loan_id", "principal_amount", "tenure_months", "start_date"]].to_dict("records")
     for i in range(1, n + 1):
         loan = random.choice(loan_records)
         emi = round(loan["principal_amount"] / loan["tenure_months"], 2)
-        due = loan["start_date"] + timedelta(days=30 * random.randint(1, loan["tenure_months"]))
+        # Only instalments already due: never past the tenure or today.
+        months_elapsed = max(1, (today - loan["start_date"]).days // 30)
+        due = loan["start_date"] + timedelta(days=30 * random.randint(1, min(loan["tenure_months"], months_elapsed)))
         late = random.random() < 0.12
         partial = random.random() < 0.05
         rows.append({
             "payment_id": f"P{i:06d}",
             "loan_id": loan["loan_id"],
             "due_date": due,
-            "payment_date": due + timedelta(days=random.randint(1, 45)) if late else due,
+            "payment_date": min(due + timedelta(days=random.randint(1, 45)), today) if late else due,
             "amount_due": emi,
             "amount_paid": round(emi * random.uniform(0.3, 0.9), 2) if partial else emi,
             "payment_method": random.choice(["UPI", "NEFT", "AUTO_DEBIT", "CHEQUE"]),

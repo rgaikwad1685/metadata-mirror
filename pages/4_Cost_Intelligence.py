@@ -21,7 +21,7 @@ st.subheader("Daily credits by warehouse")
 st.bar_chart(daily, x="USAGE_DATE", y="CREDITS_USED", color="WAREHOUSE_NAME")
 
 st.subheader("Most expensive warehouses (30 days)")
-st.dataframe(top, hide_index=True, use_container_width=True)
+st.dataframe(top, hide_index=True, width="stretch")
 
 st.subheader("Optimization hints")
 hints = cost_service.get_optimization_hints(top)
@@ -30,4 +30,4 @@ for hint in hints or ["No hints yet."]:
 
 if get_demo_view() == "Developer":
     st.subheader("Longest-running queries (7 days)")
-    st.dataframe(cost_service.get_expensive_queries(), hide_index=True, use_container_width=True)
+    st.dataframe(cost_service.get_expensive_queries(), hide_index=True, width="stretch")

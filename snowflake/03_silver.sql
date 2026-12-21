@@ -19,7 +19,7 @@ SELECT
   TRY_TO_NUMBER(credit_score)                AS credit_score,
   TRY_TO_DATE(created_at)                    AS created_at,
   _loaded_at
-FROM METADATA_MIRROR.BRONZE.CUSTOMERS
+FROM METADATA_MIRROR.BRONZE.RAW_CUSTOMERS
 QUALIFY ROW_NUMBER() OVER (PARTITION BY TRIM(customer_id) ORDER BY _loaded_at DESC) = 1;
 
 CREATE OR REPLACE VIEW LOANS COMMENT = 'One row per loan, typed' AS
@@ -33,7 +33,7 @@ SELECT
   TRY_TO_DATE(start_date)                    AS start_date,
   UPPER(TRIM(status))                        AS status,
   _loaded_at
-FROM METADATA_MIRROR.BRONZE.LOANS
+FROM METADATA_MIRROR.BRONZE.RAW_LOANS
 QUALIFY ROW_NUMBER() OVER (PARTITION BY TRIM(loan_id) ORDER BY _loaded_at DESC) = 1;
 
 CREATE OR REPLACE VIEW PAYMENTS COMMENT = 'One row per payment, typed' AS
@@ -47,7 +47,7 @@ SELECT
   UPPER(TRIM(payment_method))                AS payment_method,
   DATEDIFF('day', TRY_TO_DATE(due_date), TRY_TO_DATE(payment_date)) AS days_late,
   _loaded_at
-FROM METADATA_MIRROR.BRONZE.PAYMENTS
+FROM METADATA_MIRROR.BRONZE.RAW_PAYMENTS
 QUALIFY ROW_NUMBER() OVER (PARTITION BY TRIM(payment_id) ORDER BY _loaded_at DESC) = 1;
 
 CREATE OR REPLACE VIEW EXPENSES COMMENT = 'One row per expense, typed' AS
@@ -59,7 +59,7 @@ SELECT
   TRY_TO_DATE(expense_date)                  AS expense_date,
   TRIM(vendor)                               AS vendor,
   _loaded_at
-FROM METADATA_MIRROR.BRONZE.EXPENSES
+FROM METADATA_MIRROR.BRONZE.RAW_EXPENSES
 QUALIFY ROW_NUMBER() OVER (PARTITION BY TRIM(expense_id) ORDER BY _loaded_at DESC) = 1;
 
 CREATE OR REPLACE VIEW BUDGETS COMMENT = 'One row per department per month' AS
@@ -69,5 +69,5 @@ SELECT
   TRY_TO_DATE(budget_month)                  AS budget_month,
   TRY_TO_NUMBER(budget_amount, 18, 2)        AS budget_amount,
   _loaded_at
-FROM METADATA_MIRROR.BRONZE.BUDGETS
+FROM METADATA_MIRROR.BRONZE.RAW_BUDGETS
 QUALIFY ROW_NUMBER() OVER (PARTITION BY TRIM(budget_id) ORDER BY _loaded_at DESC) = 1;

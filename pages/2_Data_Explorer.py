@@ -14,8 +14,8 @@ guide_tab, lineage_tab, privacy_tab, preview_tab = st.tabs(
 
 with guide_tab:
     st.subheader("Metadata Field Guide")
-    st.dataframe(metadata_service.get_table_catalog(), hide_index=True, use_container_width=True)
-    st.dataframe(metadata_service.get_field_guide(), hide_index=True, use_container_width=True)
+    st.dataframe(metadata_service.get_table_catalog(), hide_index=True, width="stretch")
+    st.dataframe(metadata_service.get_field_guide(), hide_index=True, width="stretch")
 
 with lineage_tab:
     st.subheader("Data Lineage Explorer")
@@ -23,11 +23,11 @@ with lineage_tab:
     lineage = metadata_service.get_lineage(search.strip().upper() or None)
     st.graphviz_chart(metadata_service.lineage_to_dot(lineage))
     if get_demo_view() == "Developer":
-        st.dataframe(lineage, hide_index=True, use_container_width=True)
+        st.dataframe(lineage, hide_index=True, width="stretch")
 
 with privacy_tab:
     st.subheader("Privacy Sheet")
-    st.dataframe(metadata_service.get_privacy_sheet(), hide_index=True, use_container_width=True)
+    st.dataframe(metadata_service.get_privacy_sheet(), hide_index=True, width="stretch")
 
 with preview_tab:
     st.subheader("Table Preview")
@@ -40,4 +40,4 @@ with preview_tab:
         if df is None:
             st.error("Could not read this table. Has the pipeline been run? See docs/setup_guide.md.")
         else:
-            st.dataframe(df, hide_index=True, use_container_width=True)
+            st.dataframe(df, hide_index=True, width="stretch")
