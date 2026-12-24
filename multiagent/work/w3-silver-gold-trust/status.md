@@ -1,0 +1,27 @@
+﻿# Status log: w3-silver-gold-trust
+
+Append only. One line per action. Newest at the bottom.
+
+| Timestamp | Role | Action | Result |
+|---|---|---|---|
+| 2026-12-23 20:02 | Orchestrator | Read README, architecture, data dictionary, phase 1 and 2 handovers, AGENTS.md, rubric, SQL 01 to 07 and services | Inputs read; 33 pytest tests pass (baseline) |
+| 2026-12-23 20:03 | Orchestrator | Checked Snowflake read access (DESCRIBE TABLE, catalog table-details) on BRONZE.RAW_* | Access OK; row counts 1,000 / 2,000 / 10,000 / 500 / 120 match Phase 2; role and warehouse not verified in-session |
+| 2026-12-23 20:04 | Orchestrator | Checked Silver, Gold, AUDIT quality objects | Not found; consistent with Phase 2 (scripts 03 to 08 not run) |
+| 2026-12-23 20:05 | Orchestrator | Gap analysis and Dev 1 / Dev 2 split | 11 gaps, 5 blockers (BL1 to BL5), 12 decisions (D1 to D12) |
+| 2026-12-23 20:06 | Orchestrator | Created brief.md | Waiting for Gate 1 |
+| 2026-12-23 20:09 | Orchestrator | Audit note on initial scout draft | Rows above were authored by the discovery scout; their individual timestamps were not independently captured. Preserve them append-only, but use the following merged evidence and current brief as authoritative. Local verification timestamp is UTC+05:30 |
+| 2026-12-23 20:09 | Orchestrator | Read required seven documents, workflow/templates, requested SQL/services and all three test files | Inspected dependencies in generator, Bronze DDL, metadata, trust page/prompt and connection helper; initial Git working tree was clean |
+| 2026-12-23 20:09 | Orchestrator | Record live Step 1 sequence | Initial context SYSADMIN/COMPUTE_WH; before project counts selected handover SYSADMIN_CHILD, secondary roles NONE, COMPUTE_WH_XS; context verified; SHOW WAREHOUSES confirmed existing X-Small; no objects/grants changed |
+| 2026-12-23 20:09 | Orchestrator | Execute bounded live Bronze counts, superseding catalog-only evidence above | METADATA_MIRROR.BRONZE.RAW_CUSTOMERS=1000; RAW_LOANS=2000; RAW_PAYMENTS=10000; RAW_EXPENSES=500; RAW_BUDGETS=120; all under SYSADMIN_CHILD/COMPUTE_WH_XS |
+| 2026-12-23 20:09 | Orchestrator | Inspect effective-access warning and stop further Snowflake reads | SYSADMIN_CHILD grants include NETWORKADMIN and broad custom roles plus CREATE DATABASE; non-admin compliance not established. Step 1 PARTIAL, BL1 open. No access refusal, alternate credentials/connection, privilege escalation or grant workaround. Approved role required before further live work |
+| 2026-12-23 20:09 | Orchestrator | Qualify incomplete Snowflake profiling | Current key-null rates, duplicate profiles, 5-row samples, freshness timestamps, financial totals and target deployment state unverified; empty catalog searches do not prove target absence. Historical handover results labeled historical |
+| 2026-12-23 20:09 | Orchestrator | Inspect current local environment without edits | Python 3.12.10 and Snowpark 1.60.0 installed; historical package blocker resolved. .env exists with DEMO_MODE=true and no role/warehouse assignment. Live app connectivity not tested |
+| 2026-12-23 20:09 | Orchestrator | Run existing offline pytest suite with DEMO_MODE=true, -B and no cacheprovider | 33 passed in 1.03s; no new tests or CSV regeneration; baseline does not prove Window 3 requirements |
+| 2026-12-23 20:09 | Orchestrator | Merge independent read-only code scouts; no implementation phases run | Silver/Gold scout and trust/test scout returned file:line evidence. Correct count is 22 existing checks, not 23. No source fields prove principal-only payments or zero revenue; deliberate bad Bronze rows are not required for negative fixtures |
+| 2026-12-23 20:09 | Orchestrator | Replace initial brief with evidence-qualified Gate 1 brief in template order | 14 gaps, 7 blockers, 8 grouped human decisions, 17 checkable ACs; Dev 1 then Dev 2 sequential ownership; Dev 3 dependency explicit; current session writes limited to brief/status |
+| 2026-12-23 20:09 | Orchestrator | Verify source-control boundary | git status lists only new brief.md and status.md; tracked/staged diffs empty. No app/SQL/test/shared Word edits, Bronze reload, Snowflake-object changes, Window 4, branch, commit or push |
+| 2026-12-23 20:09 | Orchestrator | Stop at Gate 1 and present brief for human approval | Gate 1 PENDING; Builder/Reviewer/Release not invoked. BL1-BL7 remain unresolved; future routing prompt is reference only, not authorization |
+| 2026-12-23 20:09 | Human via Orchestrator | Gate 1 decision: Hold Gate 1 | Approval remains PENDING; resolve approved non-admin role and financial/source decisions before implementation. Hold recorded in brief; no Builder handoff |
+| 2026-12-24 10:30 | Human via Orchestrator | Authorize publishing planning work on an Aviral branch and request merge | Branch/commit/push authorization supersedes earlier publication restriction for brief/status only. Gate 1 remains on hold; no implementation or Snowflake changes authorized |
+| 2026-12-24 10:30 | Orchestrator | Inspect refreshed origin/main, existing branches, remote permissions and merge rules | No Aviral branch or open PR found; origin/main d67d13e. GitHub viewerPermission READ; AGENTS.md:23 and :64 require human merge. No credentials or Git configuration changed |
+| 2026-12-24 10:30 | Orchestrator | Create feature/aviral-w3-silver-gold-trust from origin/main | Branch created locally; only brief.md and status.md selected for publication. Push/PR/merge not yet completed |
