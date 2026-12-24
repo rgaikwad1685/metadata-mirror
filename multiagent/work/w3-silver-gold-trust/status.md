@@ -60,3 +60,6 @@ Append only. One line per action. Newest at the bottom.
 | 2026-12-24 12:28 | Builder (Dev 1) | F1, F4, F7: rollback section, DELETE + COPY FORCE pattern in 02 comment, EMI tolerance doc + test | RAW_PAYMENTS retention 1 day; TRUNCATE 01c9472a-030a-a4f1-0002-d30e110524c2 at 2026-12-23 21:30:33 -0800; BEFORE(STATEMENT) returns 10,000 rows, 1,214,338,277.63. EMI: 6,595 exact, max 0.02 after rounding |
 | 2026-12-24 12:35 | Builder | Loop 2 handover written; pytest | 109 passed, 6 skipped; git diff --check clean. Committing locally (D10); scorecard.md left unstaged (Reviewer file) |
 | 2026-12-24 12:41 | Reviewer | Scored handover.md, loop 2 | 10/10, PASS |
+| 2026-12-24 13:11 | Release | Release checks on main 61dc9d6 (clean tree); pytest DEMO_MODE=true | 109 passed, 6 skipped in 8.59s |
+| 2026-12-24 13:11 | Release | Diff 2ac6b1d..61dc9d6 scope, destructive-SQL and secrets scan | 22 files, all allowed; no DROP/TRUNCATE/CREATE OR REPLACE TABLE in 02-07 (only DELETE = 90-day retention in 06); no secrets or account identifiers |
+| 2026-12-24 13:11 | Release | Wrote release_notes.md; commit on docs/w3-release-notes, push, PR to main | Open MINOR F9, F10, F11; deployment awaits human approval |
