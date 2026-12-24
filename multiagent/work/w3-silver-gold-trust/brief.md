@@ -5,9 +5,9 @@
 - Requested by: Dev 2 (Governance and Trust)
 - Written by: Orchestrator
 - Date: 2026-12-23
-- Gate 1 (human approval): PENDING
-- Human decision: Hold Gate 1; access and financial/source blockers remain open.
-- Implementation readiness: BLOCKED pending access-policy and source/financial decisions
+- Gate 1 (human approval): APPROVED (Ranjeet, 2026-12-24)
+- Human decision: Hold Gate 1 (2026-12-23). Decisions D1 to D8 recorded by Ranjeet on 2026-12-24; revised brief awaiting explicit Gate 1 approval.
+- Implementation readiness: READY FOR GATE 1 REVIEW (all decisions recorded; see "Human decisions recorded")
 - Publication update (2026-12-24): the human authorized an Aviral-named branch, commit, push and requested merge for these planning files only. This supersedes the earlier no-publication restriction below, not the Gate 1 hold or implementation restrictions. The repository's human-only merge rule still requires resolution; publication is not delivery-gate approval.
 
 ## Problem
@@ -166,14 +166,15 @@ Preparation is complete only when the brief/status are saved; implementation tas
 | Task | Role | Depends on | Status |
 |---|---|---|---|
 | T0 | Orchestrator: evidence, gaps, proposed contracts and status | Required inputs | Prepared; awaiting Gate 1 |
-| T1 | Human/access owner: resolve D1 and bounded future authorization | This brief | BLOCKED / human decision |
-| T2 | Human financial owner with Dev 1/Dev 2: settle D2-D8 and approve Gate 1 | T1; source contracts | NOT STARTED |
-| T3 | Builder, Dev 1: Silver validation/disposition and tests (03) | Gate 1; explicit file/target permission; D3 | NOT STARTED |
-| T4 | Builder, Dev 1: Gold contract/reconciliation and finance service (04) | T3 accepted; D2/D3/D4 | NOT STARTED; numeric revenue blocked |
+| T1 | Human/access owner: resolve D1 and bounded future authorization | This brief | DONE 2026-12-24: SYSADMIN_CHILD accepted with recorded risk |
+| T2 | Human financial owner with Dev 1/Dev 2: settle D2-D8 and approve Gate 1 | T1; source contracts | Decisions DONE 2026-12-24; Gate 1 approval PENDING |
+| T2a | Builder, Dev 1: extend generator (status, EMI components, late fee), regenerate, update 02 Bronze DDL, reload RAW_PAYMENTS once | Gate 1; D2a-D2c | NOT STARTED |
+| T3 | Builder, Dev 1: Silver validation/disposition and tests (03) | T2a; D3 | NOT STARTED |
+| T4 | Builder, Dev 1: Gold contract/reconciliation and finance service (04) | T3 accepted; D2/D3/D4 | NOT STARTED |
 | T5 | Builder, Dev 2: limited 05 metadata contract sync | T4 finalized columns and definitions | NOT STARTED |
 | T6 | Builder, Dev 2: quality inventory, failed-record and reconciliation evidence (06) | T5; D4/D5/D6 | NOT STARTED |
 | T7 | Builder, Dev 2: trust score, states, service/tests (07) | T6; D5/D6/D7 | NOT STARTED |
-| T8 | Separately authorized Dev 3 dependency, sequentially after backend | T7; D8 scope decision | BLOCKED; no application edits authorized |
+| T8 | Builder, Dev 3: Data Trust page and trust prompt, sequentially after backend | T7; D8 | NOT STARTED |
 | T9 | Builder handover, then independent Reviewer in new chat | All approved ACs evidenced; T8 or explicit partial-delivery scope | NOT STARTED |
 
 ### Step 3: ownership and handoffs
@@ -211,6 +212,38 @@ Absence of deliberate corrupted Bronze rows is a test-coverage concern, not a ha
 | D6 | Dev 2 + human: freshness and critical presentation | Keep actual load age honest; confirm 24-hour SLA versus approved static-snapshot policy. Critical issues always separate and visible; approve any additional band override, expiry or unresolved-failure carry-forward semantics |
 | D7 | Human/data owner: failure evidence interface | Approve minimal non-PII record provenance, duplicate occurrence counting, aggregate failure detail, retention and access. Decide future AUDIT table/view design only within an explicitly permitted target |
 | D8 | Human: approval scope and cross-owner boundary | Approve/revise/hold this brief. Keep Dev 1 -> Dev 2 sequential. Confirm whether future approval covers backend planning only or a separately authorized Dev 3 dependency; full Window 3 cannot be called complete with AC17 blocked. No Window 4, commit, push or release permission implied |
+
+### Human decisions recorded (2026-12-24, Ranjeet, taking over from Aviral)
+These supersede the "proposed safe stance" column above where they conflict. Gate 1 is still PENDING until the human approves the revised brief explicitly.
+
+| ID | Decision | Consequence for the brief |
+|---|---|---|
+| D1 | Accept `SYSADMIN_CHILD` for W3 with secondary roles NONE and existing X-Small `COMPUTE_WH_XS`. Accepted risk: the role inherits NETWORKADMIN and other broad roles. Follow-up (not done in this session): create database roles `METADATA_MIRROR.MM_DEVELOPER` and `MM_READER` and switch once a Snowflake admin grants them to an account role | BL1 resolved by human risk acceptance, not by least-privilege proof. Read-only reprofiling (AC1) may resume under this role |
+| D2 | The synthetic generator (`data/generate_data.py`) is the authoritative revenue source. Extend payments with `payment_status` and paid `interest_paid`, `principal_paid`, `late_fee_paid` components; then reload Bronze `RAW_PAYMENTS` | BL2 and BL3 resolved by a source-contract change. Bronze reload is approved in principle as a Dev 1 prerequisite task (T2a), executed only by the Builder after Gate 1. Remaining D2 detail (status values, allocation order, reversal treatment) to confirm below |
+| D8 | Backend first (Dev 1 Silver/Gold, then Dev 2 quality/reconciliation/trust), then Dev 3 Data Trust page changes, sequentially | AC17 is in scope as the final sequential step (T8), not blocked. Window 4, commits, pushes and release still need separate permission |
+| D2a | Interest: reducing-balance EMI. `emi = P*r*(1+r)^n / ((1+r)^n - 1)`, `r = interest_rate/12/100`; each instalment's interest = outstanding balance * r, principal = emi - interest. `amount_due` becomes the EMI (not principal/tenure) | Generator and `test_data_quality.py` amount checks change; Phase 2 principal control total is unaffected |
+| D2b | Late fee: fixed INR 500 when `payment_date > due_date` | `late_fee_paid` = 500 only on successful late payments |
+| D2c | Status mix SUCCESS 90% / FAILED 7% / REVERSED 3%. Only SUCCESS counts. Allocation waterfall on a successful payment: late fee, then interest, then principal; partial payments fill in that order. FAILED and REVERSED rows carry 0 in all paid components | Revenue = SUM(interest_paid + late_fee_paid) WHERE payment_status = 'SUCCESS'. Principal never counts. AC4 checkable |
+| D2d | (2026-12-24, Option A) `amount_paid` holds the attempted amount for every status, including FAILED and REVERSED; paid components stay 0 for those rows | Collections = SUM(amount_paid) WHERE payment_status = 'SUCCESS' (equivalently the sum of paid components). Gold (T4) must never sum amount_paid across all statuses. No regeneration or second reload |
+| D3 | Payment-attempt grain (`payment_id`). Revenue and collections by receipt month (`payment_date`); amount due by due month. Budgets unique per department + month. Invalid, orphan and duplicate rows are kept in Silver with `is_valid` flag and `invalid_reason`; Gold uses valid rows only. Early payment is not invalid | G1, G2, G3, G5 contracts fixed; AC2, AC3, AC12 checkable |
+| D4 | Controls: Bronze -> Silver row counts reconcile exactly per table (Silver keeps every row, flagged). Silver -> Gold monetary totals reconcile per month within INR 1.00 (rounding tolerance). Critical: principal, collections and revenue mismatches | G5 closed; AC5 and AC10 checkable. Counts and money use separate controls; per-month grouping prevents offsetting errors |
+| D5 | Per-table score. Dimension rate = passed required checks / required checks for that dimension (check-pass). A table with 0 rows is Not evaluated. Band from the unrounded score; display rounded to 1 decimal | G8, G9, G10 closed; AC7, AC8, AC9 checkable |
+| D6 | Freshness passes when the latest Bronze `_LOADED_AT` for the table is at or after the approved snapshot as-of timestamp stored in `AI.AI_CONFIG` (`snapshot_as_of`). The real load age is still shown. Critical issues are always shown separately; no band override approved | G11 closed; AC11 checkable |
+| D7 | New table `AUDIT.QUALITY_FAILED_RECORDS`: run_id, check_name, table_name, business key, source file, reason, occurrence count. No PII columns (name, email, phone, PAN, date of birth). 90-day retention. Negative cases come from isolated in-memory test fixtures; Bronze is not corrupted | G6, G7 closed; AC6 and AC14 checkable |
+
+### Human decisions recorded after scorecard loop 1 (2026-12-24 12:00, Ranjeet)
+| ID | Decision | Consequence for the brief |
+|---|---|---|
+| D9 (F4) | The TRUNCATE already run on `BRONZE.RAW_PAYMENTS` in T2a is accepted in writing as a one-off. Any future reload must use DELETE + COPY in one transaction; TRUNCATE stays forbidden | F4 closed by human acceptance. Builder documents the compliant pattern and the Time Travel recovery in the handover rollback section. No second reload |
+| D10 (F5) | Builder commits loop 2 work locally on `feature/w3-silver-gold-trust`. No push, PR or merge | Reviewer scores `git diff main...feature/w3-silver-gold-trust` |
+| D11 (F6) | Deploying `snowflake/05_metadata.sql` (GOVERNANCE and AI writes) to METADATA_MIRROR is authorized. `snapshot_as_of = 2026-12-21 05:30:00 -0800` is confirmed | Added to the approved Snowflake writes. Builder then re-runs 06 and shows one EVALUATED TRUST_SCORES run (score, band, critical count) |
+| D12 (F7, F8) | F7: document the INR 0.02 EMI precision tolerance (data dictionary or tests). F8: removing the stale `payments.csv.gz` from RAW_STAGE is authorized (this file only) | One extra approved Snowflake write: `REMOVE` of that one stage file. No other stage or Bronze change |
+
+**Fixed requirements (unchanged):** revenue = successful interest + successful late fees, principal excluded; weights Freshness 25%, Completeness 25%, Validity 20%, Reconciliation 20%, Duplicates 10%; Green 95 to 100, Amber 80 to below 95, Red below 80; any missing required check = Not evaluated; critical reconciliation failures always visible.
+
+**Blocker status after decisions:** BL1 resolved by risk acceptance (D1). BL2, BL3 resolved by D2. BL4 resolved by D2c, D3, D4. BL5 resolved once Gate 1 is approved with the file list below. BL6 resolved by D4 to D7. BL7 resolved by D8 (sequential T8).
+
+**Files the Builder may change after Gate 1** (and nothing else): `data/generate_data.py`, `snowflake/02_bronze.sql` (new payment columns), `03_silver.sql`, `04_gold.sql`, `05_metadata.sql`, `06_quality_checks.sql`, `07_trust_score.sql`, `services/finance_service.py`, `services/trust_service.py`, `tests/`, `docs/data_dictionary.md`, `docs/architecture.md`; then for T8 only `pages/3_Data_Trust.py` and `agents/prompts.py`. Execution target: `METADATA_MIRROR` under `SYSADMIN_CHILD` / `COMPUTE_WH_XS`. Approved Snowflake writes: reload `BRONZE.RAW_PAYMENTS` once for the new columns (T2a), create Silver/Gold views, AUDIT tables/views/procedure. Still not approved: grants, warehouses, tasks or schedules, Window 4, release.
 
 **Gate 1 stop:** no Builder has been invoked, no scorecard issued and no gate approved. The human must approve the brief and record unresolved/conditional decisions explicitly. If later authorized, the next implementation role is Dev 1 Builder, not Dev 2 Builder; the routing prompt is:
 

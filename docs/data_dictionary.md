@@ -9,7 +9,7 @@ Privacy classes are defined in `GOVERNANCE.PRIVACY_CLASSIFICATION`.
 | --- | --- | --- |
 | customers.csv | 1,000 | One row per customer |
 | loans.csv | 2,000 | One row per loan |
-| payments.csv | 10,000 | One row per EMI payment |
+| payments.csv | 10,000 | One row per payment attempt (`payment_id`) |
 | expenses.csv | 500 | One row per company expense |
 | budgets.csv | 120 | One row per department per month (6 x 20) |
 
@@ -47,11 +47,38 @@ Privacy classes are defined in `GOVERNANCE.PRIVACY_CLASSIFICATION`.
 | --- | --- | --- |
 | payment_id | STRING | `P000001` style key |
 | loan_id | STRING | FK to loans |
-| due_date, payment_date | DATE | About 12% are paid late |
-| amount_due | NUMBER | Principal / tenure (simple EMI) |
-| amount_paid | NUMBER | About 5% are partial payments |
+| due_date, payment_date | DATE | About 12% are paid late; early payment is valid |
+| amount_due | NUMBER | Reducing-balance EMI: `P*r*(1+r)^n / ((1+r)^n - 1)`, `r = interest_rate/12/100` |
+| amount_paid | NUMBER | Amount attempted, INR (about 5% partial). Also set on FAILED / REVERSED rows |
 | payment_method | STRING | UPI, NEFT, AUTO_DEBIT, CHEQUE |
+| payment_status | STRING | SUCCESS (90%), FAILED (7%), REVERSED (3%). Only SUCCESS is money received |
+| late_fee_paid | NUMBER | INR 500 on a late successful payment; filled first |
+| interest_paid | NUMBER | Outstanding balance x r; filled second |
+| principal_paid | NUMBER | EMI - interest; filled last. Never revenue |
 | days_late | NUMBER | Silver only: payment_date - due_date |
+
+On SUCCESS rows `late_fee_paid + interest_paid + principal_paid = amount_paid`.
+On FAILED and REVERSED rows all three are 0.
+
+EMI precision tolerance (brief D12, scorecard F7): `amount_due` is the EMI computed in Python
+floating point and rounded to 2 decimals. Recompute it in Snowflake with `POWER`, round to 2
+decimals, then compare: the difference is at most **INR 0.02** (live check 2026-12-24: 6,595 of
+10,000 rows exact, max 0.02). Compare rounded values; against the unrounded recompute some rows
+exceed 0.02 only by floating noise. Anything above INR 0.02 after rounding is a real defect.
+
+## Silver validation columns (every Silver view)
+
+| Column | Description |
+| --- | --- |
+| is_valid | TRUE when no rule failed. Gold reads valid rows only |
+| invalid_reason | Failed rule IDs, `; ` separated (for example `LOAN_ID_ORPHAN`). Never field values |
+| record_disposition | ACCEPTED, INVALID, or SUPERSEDED (a later copy of the same key) |
+| rule_version | Silver rule set, `W3-SILVER-1` |
+| _source_file, _loaded_at | Bronze provenance |
+
+Silver keeps every Bronze row, so Bronze and Silver row counts match exactly.
+Duplicates rank by `_loaded_at` DESC, `_source_file` DESC, then a row hash.
+Budgets are unique per department + month (`BUDGET_GRAIN_DUPLICATE`).
 
 ## expenses
 
@@ -77,10 +104,23 @@ Privacy classes are defined in `GOVERNANCE.PRIVACY_CLASSIFICATION`.
 
 | Object | Purpose |
 | --- | --- |
-| DIM_CUSTOMER | Customer attributes |
-| FACT_LOAN | Loans with customer segment |
-| FACT_PAYMENT | Payments with loan type and lateness |
+| DIM_CUSTOMER | Valid customer attributes |
+| FACT_LOAN | Valid loans with customer segment |
+| FACT_PAYMENT | Valid payments with status, paid components, `collected_amount`, `revenue_amount` |
 | LOAN_PORTFOLIO_SUMMARY | Count and principal by type and status |
-| MONTHLY_COLLECTIONS | Due vs collected per month |
-| BUDGET_VS_ACTUAL | Spend vs budget per department |
-| FINANCIAL_KPIS | One row of headline KPIs |
+| MONTHLY_COLLECTIONS | Amount due by due month; SUCCESS collections (and components) by receipt month |
+| MONTHLY_REVENUE | Successful interest + late fees by receipt month |
+| BUDGET_VS_ACTUAL_MONTHLY | Budget vs spend per department + month |
+| BUDGET_VS_ACTUAL | Department totals over budgeted months, plus unbudgeted spend |
+| FINANCIAL_KPIS | One row of headline KPIs, including `total_revenue` |
+
+## Audit objects (Window 3)
+
+| Object | Purpose |
+| --- | --- |
+| EXPECTED_QUALITY_CHECKS | Required-check manifest: 31 checks, all five dimensions per table, critical flags |
+| QUALITY_RUNS | One row per run: status, rule version, snapshot as-of, expected vs observed checks |
+| QUALITY_CHECK_RESULTS | One row per expected check per run: PASS / FAIL / NOT_EVALUATED, expected vs actual |
+| QUALITY_FAILED_RECORDS | Failed record IDs (or periods), source file, rule IDs, occurrence count. No PII, 90 days |
+| RECONCILIATION_GROUPS | Bronze to Silver counts (exact) and Silver to Gold money per month (INR 1.00) |
+| TRUST_SCORES | Per-table score, band, evaluation status, reasons and critical failures |

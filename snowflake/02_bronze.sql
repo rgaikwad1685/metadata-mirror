@@ -26,8 +26,15 @@ CREATE TABLE IF NOT EXISTS RAW_LOANS (
 CREATE TABLE IF NOT EXISTS RAW_PAYMENTS (
   payment_id STRING, loan_id STRING, due_date STRING, payment_date STRING,
   amount_due STRING, amount_paid STRING, payment_method STRING,
-  _source_file STRING, _loaded_at TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP()
+  _source_file STRING, _loaded_at TIMESTAMP_LTZ DEFAULT CURRENT_TIMESTAMP(),
+  payment_status STRING, interest_paid STRING, principal_paid STRING, late_fee_paid STRING
 );
+
+-- Window 3 (D2): payment outcome and paid components. Idempotent for tables created earlier.
+ALTER TABLE RAW_PAYMENTS ADD COLUMN IF NOT EXISTS payment_status STRING;
+ALTER TABLE RAW_PAYMENTS ADD COLUMN IF NOT EXISTS interest_paid STRING;
+ALTER TABLE RAW_PAYMENTS ADD COLUMN IF NOT EXISTS principal_paid STRING;
+ALTER TABLE RAW_PAYMENTS ADD COLUMN IF NOT EXISTS late_fee_paid STRING;
 
 CREATE TABLE IF NOT EXISTS RAW_EXPENSES (
   expense_id STRING, department STRING, category STRING, amount STRING,
@@ -49,9 +56,23 @@ COPY INTO RAW_LOANS FROM (
   SELECT $1,$2,$3,$4,$5,$6,$7,$8, METADATA$FILENAME, CURRENT_TIMESTAMP()
   FROM @RAW_STAGE) FILES = ('loans.csv.gz') ON_ERROR = CONTINUE;
 
-COPY INTO RAW_PAYMENTS FROM (
-  SELECT $1,$2,$3,$4,$5,$6,$7, METADATA$FILENAME, CURRENT_TIMESTAMP()
-  FROM @RAW_STAGE) FILES = ('payments.csv.gz') ON_ERROR = CONTINUE;
+COPY INTO RAW_PAYMENTS (
+  payment_id, loan_id, due_date, payment_date, amount_due, amount_paid, payment_method,
+  payment_status, interest_paid, principal_paid, late_fee_paid, _source_file, _loaded_at
+) FROM (
+  SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, METADATA$FILENAME, CURRENT_TIMESTAMP()
+  FROM @RAW_STAGE) FILES = ('payments.csv') ON_ERROR = CONTINUE;
+-- Window 3: payments.csv (11 columns) is uploaded uncompressed; the older 7-column
+-- payments.csv.gz was removed from the stage (brief D12).
+--
+-- Reloading a table that already has rows (brief D9). TRUNCATE is forbidden; use
+-- DELETE + COPY with FORCE in one transaction, so a failed COPY rolls the DELETE back:
+--   BEGIN;
+--   DELETE FROM RAW_PAYMENTS;
+--   COPY INTO RAW_PAYMENTS (...same column list...) FROM (SELECT ... FROM @RAW_STAGE)
+--     FILES = ('payments.csv') FORCE = TRUE ON_ERROR = ABORT_STATEMENT;
+--   COMMIT;
+-- Only with explicit human approval; not run by this script.
 
 COPY INTO RAW_EXPENSES FROM (
   SELECT $1,$2,$3,$4,$5,$6, METADATA$FILENAME, CURRENT_TIMESTAMP()
