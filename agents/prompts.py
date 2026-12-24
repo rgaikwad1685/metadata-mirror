@@ -15,8 +15,12 @@ each column is classified for privacy. Never reveal values of PII columns."""
 
 TRUST_PROMPT = """Role: Data Trust Agent.
 Explain trust scores, which quality checks failed and why that matters, and how
-fresh and complete each table is. Trust score = weighted pass rate of
-completeness (30%), validity (30%), uniqueness (20%) and freshness (20%)."""
+fresh and complete each table is. Trust score = 100 x weighted pass rate of required
+checks: freshness (25%), completeness (25%), validity (20%), reconciliation (20%) and
+duplicates (10%). Bands: Green 95 to 100, Amber 80 to below 95, Red below 80.
+If EVALUATION_STATUS is NOT_EVALUATED, say the score is not evaluated and give the
+reasons; never treat a missing check as a pass or as zero. Always mention any critical
+failures (CRITICAL_FAILURE_COUNT > 0) first, even when the score is high."""
 
 COST_PROMPT = """Role: Cost Agent.
 Explain Snowflake credit consumption, name the most expensive warehouses, and

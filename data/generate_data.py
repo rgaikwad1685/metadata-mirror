@@ -27,6 +27,9 @@ LOAN_TYPES = ["PERSONAL", "BUSINESS"]
 LOAN_STATUSES = ["ACTIVE", "CLOSED", "DEFAULTED"]
 DEPARTMENTS = ["OPERATIONS", "TECHNOLOGY", "MARKETING", "RISK", "HR", "FINANCE"]
 EXPENSE_CATEGORIES = ["SALARIES", "SOFTWARE", "CLOUD", "TRAVEL", "OFFICE", "MARKETING"]
+PAYMENT_STATUSES = ["SUCCESS", "FAILED", "REVERSED"]
+PAYMENT_STATUS_WEIGHTS = [90, 7, 3]
+LATE_FEE = 500.00  # INR, charged when payment_date > due_date (D2b)
 
 fake = Faker("en_IN")
 
@@ -76,26 +79,76 @@ def generate_loans(n: int, customer_ids: list[str]) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def emi_amount(principal: float, annual_rate: float, tenure_months: int) -> float:
+    """Reducing-balance EMI: P*r*(1+r)^n / ((1+r)^n - 1), r = annual_rate/12/100 (D2a)."""
+    r = annual_rate / 12 / 100
+    if r == 0:
+        return principal / tenure_months
+    growth = (1 + r) ** tenure_months
+    return principal * r * growth / (growth - 1)
+
+
+def instalment_split(principal: float, annual_rate: float, tenure_months: int, k: int) -> tuple[float, float]:
+    """Scheduled (interest, principal) of instalment k (1-based), unrounded.
+
+    Interest = outstanding balance before instalment k * r; principal = EMI - interest.
+    """
+    r = annual_rate / 12 / 100
+    emi = emi_amount(principal, annual_rate, tenure_months)
+    if r == 0:
+        return 0.0, emi
+    growth = (1 + r) ** (k - 1)
+    balance = principal * growth - emi * (growth - 1) / r
+    interest = balance * r
+    return interest, emi - interest
+
+
+def allocate_payment(amount_paid: float, fee_due: float, interest_due: float, principal_due: float) -> tuple[float, float, float]:
+    """Waterfall a successful payment: late fee, then interest, then principal (D2c)."""
+    fee = round(min(amount_paid, fee_due), 2)
+    interest = round(min(amount_paid - fee, interest_due), 2)
+    principal = round(min(amount_paid - fee - interest, principal_due), 2)
+    return fee, interest, principal
+
+
 def generate_payments(n: int, loans: pd.DataFrame) -> pd.DataFrame:
     rows = []
     today = date.today()
-    loan_records = loans[["loan_id", "principal_amount", "tenure_months", "start_date"]].to_dict("records")
+    # Status uses its own RNG so the shared stream (and every later dataset) is unchanged.
+    status_rng = random.Random(SEED + 1)
+    loan_records = loans[["loan_id", "principal_amount", "interest_rate", "tenure_months", "start_date"]].to_dict("records")
     for i in range(1, n + 1):
         loan = random.choice(loan_records)
-        emi = round(loan["principal_amount"] / loan["tenure_months"], 2)
+        emi = round(emi_amount(loan["principal_amount"], loan["interest_rate"], loan["tenure_months"]), 2)
         # Only instalments already due: never past the tenure or today.
         months_elapsed = max(1, (today - loan["start_date"]).days // 30)
-        due = loan["start_date"] + timedelta(days=30 * random.randint(1, min(loan["tenure_months"], months_elapsed)))
+        k = random.randint(1, min(loan["tenure_months"], months_elapsed))
+        due = loan["start_date"] + timedelta(days=30 * k)
         late = random.random() < 0.12
         partial = random.random() < 0.05
+        payment_date = min(due + timedelta(days=random.randint(1, 45)), today) if late else due
+        fee_due = LATE_FEE if payment_date > due else 0.0
+        interest_due = round(instalment_split(loan["principal_amount"], loan["interest_rate"], loan["tenure_months"], k)[0], 2)
+        principal_due = round(emi - interest_due, 2)
+        # A full payment settles the EMI plus any late fee; amount_paid is the attempted amount.
+        amount_paid = round((emi + fee_due) * random.uniform(0.3, 0.9), 2) if partial else round(emi + fee_due, 2)
+        status = status_rng.choices(PAYMENT_STATUSES, weights=PAYMENT_STATUS_WEIGHTS)[0]
+        if status == "SUCCESS":
+            fee, interest, principal = allocate_payment(amount_paid, fee_due, interest_due, principal_due)
+        else:
+            fee = interest = principal = 0.0
         rows.append({
             "payment_id": f"P{i:06d}",
             "loan_id": loan["loan_id"],
             "due_date": due,
-            "payment_date": min(due + timedelta(days=random.randint(1, 45)), today) if late else due,
+            "payment_date": payment_date,
             "amount_due": emi,
-            "amount_paid": round(emi * random.uniform(0.3, 0.9), 2) if partial else emi,
+            "amount_paid": amount_paid,
             "payment_method": random.choice(["UPI", "NEFT", "AUTO_DEBIT", "CHEQUE"]),
+            "payment_status": status,
+            "interest_paid": interest,
+            "principal_paid": principal,
+            "late_fee_paid": fee,
         })
     return pd.DataFrame(rows)
 
