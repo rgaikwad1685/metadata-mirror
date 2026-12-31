@@ -140,6 +140,15 @@ def test_cost_sql_never_changes_warehouses_or_grants():
         assert forbidden not in body
 
 
+@pytest.mark.parametrize("path", ["services/cost_service.py", "services/metadata_service.py", "agents/cost_agent.py",
+                                  "pages/4_Cost_Intelligence.py", "pages/2_Data_Explorer.py"])
+def test_services_pages_and_agent_never_alter_warehouses_or_grants(path):
+    code = re.sub(r'"""[\s\S]*?"""|#[^\n]*', "", (ROOT / path).read_text(encoding="utf-8")).upper()
+    for forbidden in (r"ALTER\s+WAREHOUSE", r"\bGRANT\s+[A-Z_, ]+\s+ON\b", r"\bGRANT\s+ROLE\b", r"\bREVOKE\s",
+                      r"CREATE\s+(OR\s+REPLACE\s+)?WAREHOUSE", r"ALTER\s+USER", r"ALTER\s+ROLE"):
+        assert not re.search(forbidden, code), f"{forbidden} in {path}"
+
+
 def test_metering_views_are_isolated_in_section_2():
     section1, section2 = SQL08.split("Section 2")
     assert "WAREHOUSE_METERING_HISTORY" not in re.sub(r"/\*.*?\*/|--[^\n]*", "", section1, flags=re.S)
@@ -196,11 +205,23 @@ def test_hints_empty_without_settings():
     assert cost_service.get_optimization_hints(pd.DataFrame()) == []
 
 
-def test_expensive_query_limit_is_bound_and_capped(monkeypatch):
+def test_expensive_query_limit_is_validated_and_capped(monkeypatch):
     seen = {}
-    monkeypatch.setattr(cost_service, "run_query", lambda sql, params=None: seen.update(params=params) or pd.DataFrame())
+    monkeypatch.setattr(cost_service, "run_query", lambda sql, params=None: seen.update(sql=sql, params=params) or pd.DataFrame())
     cost_service.get_expensive_queries(10_000)
-    assert seen["params"] == [100]
+    assert "LIMIT 100" in seen["sql"] and seen["params"] is None
+    cost_service.get_daily_credits(-5)
+    assert "DATEADD('day', -1," in seen["sql"]  # clamped to 1..90
+
+
+def test_cost_windows_reject_non_integer_input():
+    with pytest.raises(ValueError):
+        cost_service.get_daily_credits("30); DROP TABLE x; --")
+
+
+def test_cost_sql_has_no_negated_or_limit_binds():
+    src = (ROOT / "services" / "cost_service.py").read_text(encoding="utf-8")
+    assert "-?" not in src and "LIMIT ?" not in src
 
 
 # --- fallbacks: unavailable is never shown as demo or zero ---
@@ -271,3 +292,19 @@ def test_cost_page_shows_unavailable_metering_when_connected(monkeypatch):
     texts = " | ".join(str(w.value) for w in at.warning)
     assert "Unavailable: idle time needs WAREHOUSE_METERING_HISTORY" in texts
     assert cost_service.DEMO_LABEL not in texts
+
+
+def test_explorer_page_shows_unavailable_when_connected_query_fails(monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    from services import snowflake_connection
+    monkeypatch.setattr(snowflake_connection, "get_session", lambda: object())
+    monkeypatch.setattr(snowflake_connection, "run_query", lambda *a, **k: None)
+    connected_but_failing(monkeypatch, metadata_service)
+    at = AppTest.from_file(str(ROOT / "pages" / "2_Data_Explorer.py"), default_timeout=30).run()
+    assert not at.exception
+    texts = " | ".join(str(w.value) for w in at.warning)
+    assert metadata_service.UNAVAILABLE_LABEL in texts
+    assert metadata_service.DEMO_LABEL not in texts
+    privacy = [df.value for df in at.dataframe if "MASKING_POLICY" in df.value.columns][0]
+    assert not (privacy["MASKING_POLICY"] == "None applied").any()  # failed lookup is never "None"

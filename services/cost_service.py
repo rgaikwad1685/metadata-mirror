@@ -34,6 +34,12 @@ PRUNING_REVIEW_RATIO = 0.8
 MIN_PARTITIONS_FOR_PRUNING = 1000
 
 
+def _bounded(value, low: int, high: int) -> int:
+    """Clamp a caller value to an int range. Used for window sizes and LIMITs, which are
+    formatted into SQL as validated integers (no bind in LIMIT, no negated bind)."""
+    return max(low, min(int(value), high))
+
+
 def _fallback(df, demo: pd.DataFrame) -> pd.DataFrame:
     if df is not None:
         return df
@@ -50,12 +56,13 @@ def unavailable_reason() -> str | None:
 
 def get_daily_credits(days: int = 30):
     """Query-attributed credits per warehouse per day (excludes idle time)."""
+    days = _bounded(days, 1, 90)
     df = run_query(f"""
         SELECT usage_date, warehouse_name, attributed_credits, query_acceleration_credits, attributed_queries
         FROM {AUDIT}.V_QUERY_CREDITS_DAILY
-        WHERE usage_date >= DATEADD('day', -?, CURRENT_DATE())
+        WHERE usage_date >= DATEADD('day', -{days}, CURRENT_DATE())
         ORDER BY usage_date, warehouse_name
-    """, params=[int(days)])
+    """)
     return _fallback(df, pd.DataFrame([
         {"USAGE_DATE": "2026-12-01", "WAREHOUSE_NAME": "DEMO_WH", "ATTRIBUTED_CREDITS": 1.0,
          "QUERY_ACCELERATION_CREDITS": 0.0, "ATTRIBUTED_QUERIES": 10},
@@ -66,14 +73,15 @@ def get_daily_credits(days: int = 30):
 
 def get_monthly_credits(months: int = 3):
     """Query-attributed credits per warehouse per calendar month."""
+    months = _bounded(months, 1, 3)  # V_QUERY_CREDITS_DAILY keeps 90 days
     df = run_query(f"""
         SELECT DATE_TRUNC('month', usage_date)::DATE AS usage_month, warehouse_name,
                SUM(attributed_credits) AS attributed_credits, SUM(attributed_queries) AS attributed_queries
         FROM {AUDIT}.V_QUERY_CREDITS_DAILY
-        WHERE usage_date >= DATEADD('month', -?, DATE_TRUNC('month', CURRENT_DATE()))
+        WHERE usage_date >= DATEADD('month', -{months}, DATE_TRUNC('month', CURRENT_DATE()))
         GROUP BY 1, 2
         ORDER BY 1, 3 DESC
-    """, params=[int(months)])
+    """)
     return _fallback(df, pd.DataFrame([
         {"USAGE_MONTH": "2026-12-01", "WAREHOUSE_NAME": "DEMO_WH", "ATTRIBUTED_CREDITS": 2.5, "ATTRIBUTED_QUERIES": 22},
     ]))
@@ -81,26 +89,28 @@ def get_monthly_credits(months: int = 3):
 
 def get_top_warehouses(limit: int = 5):
     """Warehouses with the most query-attributed credits over the last 30 days."""
+    limit = _bounded(limit, 1, 50)
     df = run_query(f"""
         SELECT warehouse_name, SUM(attributed_credits) AS credits_30d
         FROM {AUDIT}.V_QUERY_CREDITS_DAILY
         WHERE usage_date >= DATEADD('day', -30, CURRENT_DATE())
         GROUP BY warehouse_name
         ORDER BY credits_30d DESC
-        LIMIT ?
-    """, params=[int(limit)])
+        LIMIT {limit}
+    """)
     return _fallback(df, pd.DataFrame([{"WAREHOUSE_NAME": "DEMO_WH", "CREDITS_30D": 2.5}]))
 
 
 def get_metered_credits_daily(days: int = 30):
     """Metered warehouse credits incl. idle (WAREHOUSE_METERING_HISTORY; needs USAGE_VIEWER)."""
+    days = _bounded(days, 1, 90)
     df = run_query(f"""
         SELECT usage_date, warehouse_name, credits_used, credits_compute, credits_cloud_services,
                credits_attributed_queries, credits_idle
         FROM {AUDIT}.V_WAREHOUSE_CREDITS_DAILY
-        WHERE usage_date >= DATEADD('day', -?, CURRENT_DATE())
+        WHERE usage_date >= DATEADD('day', -{days}, CURRENT_DATE())
         ORDER BY usage_date, warehouse_name
-    """, params=[int(days)])
+    """)
     return _fallback(df, pd.DataFrame([
         {"USAGE_DATE": "2026-12-01", "WAREHOUSE_NAME": "DEMO_WH", "CREDITS_USED": 1.4, "CREDITS_COMPUTE": 1.3,
          "CREDITS_CLOUD_SERVICES": 0.1, "CREDITS_ATTRIBUTED_QUERIES": 1.0, "CREDITS_IDLE": 0.3},
@@ -119,14 +129,15 @@ def idle_by_warehouse(metered_df: pd.DataFrame) -> pd.DataFrame:
 
 def get_expensive_queries(limit: int = 10):
     """Queries with the most attributed credits in the last 7 days."""
+    limit = _bounded(limit, 1, 100)
     df = run_query(f"""
         SELECT query_id, warehouse_name, warehouse_size, user_name, attributed_credits,
                total_elapsed_sec, bytes_scanned, partitions_scanned, partitions_total, bytes_spilled,
                query_preview, start_time
         FROM {AUDIT}.V_EXPENSIVE_QUERIES
         ORDER BY attributed_credits DESC NULLS LAST
-        LIMIT ?
-    """, params=[max(1, min(int(limit), 100))])
+        LIMIT {limit}
+    """)
     return _fallback(df, pd.DataFrame([{"QUERY_ID": "demo", "WAREHOUSE_NAME": "DEMO_WH", "ATTRIBUTED_CREDITS": 0.1,
                                         "TOTAL_ELAPSED_SEC": 12.0, "PARTITIONS_SCANNED": 10, "PARTITIONS_TOTAL": 10,
                                         "BYTES_SPILLED": 0}]))

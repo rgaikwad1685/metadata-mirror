@@ -1,8 +1,8 @@
 # Phase 4 Handover: Metadata, Lineage, Privacy and Cost Intelligence
 
-- Date: 2026-12-31
+- Date: 2026-12-31 (draft by Orchestrator, commit 458061e; re-verified and reworked by Builder, loop 1)
 - Branch: `feature/w4-metadata-cost` (from main 61dc9d6), committed locally, not pushed
-- Session: role `SYSADMIN_CHILD`, secondary roles NONE, warehouse `COMPUTE_WH_XS` (the session opened with secondary roles ALL and no warehouse; the human authorized `USE SECONDARY ROLES NONE` and `USE WAREHOUSE COMPUTE_WH_XS`)
+- Session: role `SYSADMIN_CHILD`, secondary roles NONE, warehouse `COMPUTE_WH_XS`. Builder session 795007146928542 opened with secondary roles ALL and no warehouse; the human approved `USE SECONDARY ROLES NONE` and `USE WAREHOUSE COMPUTE_WH_XS` before any other statement
 - Snowflake writes in this phase: **none**. All live work was read-only. Deploying the changed `05` and `08` scripts is waiting for human approval (see "Deployment").
 - Inputs: `docs/phase2_handover.md`. **`docs/phase3_handover.md` does not exist.** The Window 3 handover is `multiagent/work/w3-silver-gold-trust/handover.md`, and it was used instead.
 
@@ -16,7 +16,9 @@
 | `pages/2_Data_Explorer.py` | Field guide with description source, verified lineage graph per pipeline, privacy sheet with policy and grant columns, visible data labels |
 | `pages/4_Cost_Intelligence.py` | Availability table, attributed vs metered credits kept separate, monthly view, idle section, recommendations, "not a bill" note |
 | `agents/cost_agent.py` | Passes settings/usage/expensive queries to hints; drops user names and query text from AI context |
-| `tests/test_metadata_cost.py` | New: 53 offline tests (lineage, field guide, privacy, cost rules, fallbacks, 3 AppTests) |
+| `tests/test_metadata_cost.py` | 61 offline tests (lineage, field guide, privacy, cost rules, fallbacks, AppTests for pages 2 and 4) |
+
+Builder rework of the draft (loop 1): cost windows and LIMITs are now clamped integers formatted into SQL (`_bounded`) instead of a negated bind (`-?`) and `LIMIT ?`; added tests for that, for non-integer input, for a connected query error on the Data Explorer page (AC7), and a scan of services, pages and the agent for warehouse or grant changes (AC6).
 
 Ownership note: pages and `agents/` belong to Dev 3 (README). They were changed here at the human's request; a Dev 3 review is advised.
 
@@ -65,18 +67,18 @@ The recorded dependencies have extra edges that the old `LINEAGE_MAP` seed was m
 - **Not verified:** which users hold SYSADMIN_CHILD, and which roles inherit it through the role hierarchy (the brief's E04 recorded broad inheritance). The sheet does **not** claim any user can or cannot see these columns. Because no masking policy exists, any holder of SYSADMIN_CHILD, or of a role above it, sees raw PII.
 - If the policy or grant lookup fails, the sheet shows "Unknown (lookup unavailable)". It never shows "None applied" in that case.
 
-## 4. Cost query results (read-only, 2026-12-31)
-These numbers are **credits consumed, not billing.** Billing also depends on contract price, storage, data transfer and serverless usage.
+## 4. Cost query results (read-only, re-run by Builder 2026-12-31)
+These numbers are **credits consumed, not billing.** Billing also depends on contract price, storage, data transfer and serverless usage. The 08 views are not deployed, so their bodies were run as read-only SELECTs.
 
 | Source | Access | Latest row | Status |
 |---|---|---|---|
-| QUERY_HISTORY | Readable | 2026-12-31 02:42 -0800 (3 min lag) | AVAILABLE |
-| QUERY_ATTRIBUTION_HISTORY | Readable | 2026-12-30 23:47 -0800 (178 min lag; documented up to 8 h) | AVAILABLE |
-| WAREHOUSE_METERING_HISTORY | **Not authorized** ("does not exist or not authorized") | n/a | UNAVAILABLE |
+| QUERY_HISTORY | Readable | 2026-12-31 03:31 -0800 (3 min lag; documented up to 45) | AVAILABLE |
+| QUERY_ATTRIBUTION_HISTORY | Readable | 2026-12-30 23:47 -0800 (227 min lag; documented up to 480) | AVAILABLE |
+| WAREHOUSE_METERING_HISTORY | **Not authorized** ("does not exist or not authorized ... primary role SYSADMIN_CHILD must have at least one privilege") | n/a | UNAVAILABLE |
 
-- **Daily attributed credits** (all warehouses, last 14 days): 0.51 to 1.21 credits per day, roughly 2,400 to 2,950 attributed queries per day.
-- **Monthly attributed credits** for the project warehouse COMPUTE_WH_XS: October 2026 14.36, November 2026 11.21. Account-wide in October, FIVETRAN_WH had the most (29.38).
-- **Expensive queries** (7 days): 15,831 attributed queries, 4.57 attributed credits in total. The top query took 0.45 credits (about 27 min on an X-Small). Queries by the SYSTEM user on COMPUTE_WH_XS make up 7 of the top 10, at about 0.2 credits each and 19 to 22 min each. User names are not reproduced in this public repo.
+- **Monthly attributed credits** (all warehouses): October 2026 53.49 (COMPUTE_WH_XS 14.36), November 2026 50.90 (11.21), December 2026 to date 18.08 (10.30).
+- **Top warehouses** (30 days, attributed): COMPUTE_WH_XS 10.30, SIGMA_SVC_WH 4.92, STREAMLIT_XS 1.44, COMPUTE_WH 1.17, DBT_TEST 0.19.
+- **Expensive queries** (7 days): top query 0.449 attributed credits (STREAMLIT_XS, X-Small, 1,630 s, 215,807 bytes spilled); three recurring COMPUTE_WH_XS queries at 16:00 daily use 0.22 to 0.25 credits and about 20 minutes each. User names and query text are not reproduced here.
 - **Idle consumption: unavailable.** It needs `WAREHOUSE_METERING_HISTORY` (`credits_used_compute - credits_attributed_compute_queries`). Attributed credits exclude idle time by design, so no idle number is shown.
 - **Warehouse settings** (`SHOW WAREHOUSES`, 47 visible): COMPUTE_WH_XS is X-Small with auto-suspend 60 s. Some account warehouses use 300 to 600 s. The app only reviews warehouses that had usage in the period.
 - **Recommendations** (generated; nothing is changed): review auto-suspend above 300 s; review sizing of Medium-or-larger warehouses with under 1 attributed credit in 30 days; review idle share above 30% (once metering is granted); investigate queries that scan over 80% of 1,000+ partitions or spill to storage; investigate the recurring ~20-minute SYSTEM queries on COMPUTE_WH_XS before changing the warehouse.
@@ -84,7 +86,7 @@ These numbers are **credits consumed, not billing.** Billing also depends on con
 ## Validation
 | Check | Result |
 |---|---|
-| pytest (DEMO_MODE=true) | `162 passed, 6 skipped` (109 before + 53 new; skips are the opt-in live Snowpark tests) |
+| pytest (DEMO_MODE=true) | `170 passed, 6 skipped` (61 Window 4 tests; skips are the opt-in live Snowpark tests) |
 | Metadata SQL in services | Executed live: column catalog, field-guide join, dependency query, policy references, table privileges |
 | Lineage | 7 of 7 object edges VERIFIED against OBJECT_DEPENDENCIES; 3 file edges LOAD_EDGE |
 | Privacy | 15 sensitive columns across 3 objects; 0 masking policies; grants verified for SYSADMIN_CHILD only |
@@ -111,4 +113,4 @@ These numbers are **credits consumed, not billing.** Billing also depends on con
 3. Field guide covers 25 of 285 columns. Add descriptions, or `COMMENT ON COLUMN`, for the remaining Gold and Silver columns.
 4. No masking policies on 15 PII columns; decide on a masking design and role (W3 D1 follow-up: MM_DEVELOPER / MM_READER).
 5. Pages and agents not run against live Snowflake (Snowpark not in `.venv`); covered by demo and patched AppTests only.
-6. The repo `git pull` has no upstream on feature branches; the W3 `brief.md` uncommitted edit was stashed as "w3 brief.md uncommitted (preserved)" to switch branches. Restore it with `git stash pop` on `docs/w3-release-notes`.
+6. The W3 `brief.md` uncommitted edit was stashed by the Orchestrator as "w3 brief.md uncommitted (preserved)". The Builder did not touch it; restore it with `git stash pop` on `docs/w3-release-notes` if still needed.
