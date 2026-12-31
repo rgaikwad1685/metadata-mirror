@@ -1,3 +1,68 @@
+# Scorecard: w4-metadata-cost, loop 2
+
+- Reviewer: Reviewer agent (read-only session)
+- Handover reviewed: loop 2, 2026-12-31 18:30 (multiagent/work/w4-metadata-cost/handover.md)
+- Rubric version: multiagent/templates/rubric.md (unchanged)
+
+Session context: CURRENT_ROLE() = SYSADMIN_CHILD, CURRENT_SECONDARY_ROLES() = {"roles":"","value":""} (NONE), CURRENT_WAREHOUSE() = COMPUTE_WH_XS, session 795007146988494; already correct at start, so no USE statement was run in loop 2. SELECT only; no deploy, MERGE, CREATE, CALL, grant, ALTER WAREHOUSE or rollback DELETE. One WAREHOUSE_METERING_HISTORY probe, not worked around.
+
+Review target: `git diff main...feature/w4-metadata-cost` = 458061e + e62de05 + 1ef4a3f. Loop 2 commit 1ef4a3f changes only: `snowflake/05_metadata.sql` (FIELD_GUIDE seed rows plus one trailing comma, nothing else), `tests/test_metadata_cost.py`, `docs/phase4_handover.md`, and this folder (brief.md, handover.md, scorecard.md, status.md). The committed loop 1 scorecard.md matches the reviewer's file (`git diff 1ef4a3f -- scorecard.md` empty). The loop 1 scorecard is kept below.
+
+## Scores
+| Criterion | Score (0 to 2) | Reason, with evidence |
+|---|---|---|
+| C1 Correctness | 2 | AC2 re-run live: 7 of 7 object edges VERIFIED of 49 recorded; `pipeline_edges()` prints `10 3`; the 2 lookup edges (RAW_CUSTOMERS -> SILVER.LOANS, RAW_LOANS -> SILVER.PAYMENTS) are recorded, which explains loop 1's miscount. Handover and `docs/phase4_handover.md:90` now say 10 = 7 VERIFIED + 3 LOAD_EDGE. Regression: AC1 285 columns / 0 comments; AC3 0 policies, SYSADMIN_CHILD OWNERSHIP only; Silver reconciliation total_disbursed = SUM(SILVER.LOANS.principal_amount) = 6,271,809,840.00. |
+| C2 Tests and data quality | 2 | `205 passed, 6 skipped in 7.95s`; `tests/test_metadata_cost.py` `96 passed in 3.86s`; `-k field_guide_seed` `32 passed, 64 deselected`. The seed test parses the 08 SELECT lists, so a new view column without a field guide row fails. New edge-count test. No new data rule needing a 06 check. |
+| C3 Standards | 2 | F2 fixed: 32 FIELD_GUIDE MERGE rows cover every column of the 5 AUDIT cost views (`snowflake/05_metadata.sql` loop 2 diff); credit columns say consumed, not billing. F4 accepted in writing (brief D4). No SQL in pages or agents; no other file changed in loop 2. |
+| C4 Security and governance | 2 | Loop 2 adds no code path. Seeds mark USER_NAME and QUERY_PREVIEW as not sent to the AI assistant, which matches `agents/cost_agent.py` (dropped from context). No secrets or destructive statements in the loop 2 diff; the rollback uses DELETE by key, never DROP or TRUNCATE. |
+| C5 Cost and operability | 2 | F3 fixed: rollback section in `handover.md:51-67` and `docs/phase4_handover.md:102-` covers 05 seed rows (keyed DELETEs), 08 views (restore from 61dc9d6) and code (`git revert`). Reviewer baseline SELECTs: FIELD_GUIDE AUDIT V_* 0, LINEAGE_MAP lookup edges 0, PRIVACY_CLASSIFICATION SILVER/BRONZE 0, AUDIT V_* views 0, so the rollback only has to undo T5. Pages and services unchanged since loop 1 (demo and connected-error AppTests pass). |
+| **Total** | **10/10** | |
+
+## Findings
+Loop 1 findings: F1 FIXED, F2 FIXED, F3 FIXED, F4 ACCEPTED (D4), F5 FIXED (`docs/phase4_handover.md:92`), F6 FIXED (`git ls-files` lists brief.md and scorecard.md). None reopened.
+
+| Id | Severity | Criterion | Finding | Evidence | Required action |
+|---|---|---|---|---|---|
+| F7 | MINOR | C5 | Returning to the exact pre-T5 state needs `DROP VIEW` of the Window 4 AUDIT cost views, which the rollback correctly leaves to the human (AGENTS.md forbids DROP for agents). | `handover.md:66,72` | Human: decide at T5 whether DROP VIEW is acceptable as a manual rollback step. |
+| F8 | MINOR | C3 | Field guide rows for 08 section 2 (`V_WAREHOUSE_CREDITS_DAILY`, `V_CORTEX_CREDITS_DAILY`) are based on SQL and docs only (never executed; no metering access); `V_CORTEX_CREDITS_DAILY.SERVICE_TYPE` says "Cortex values to be confirmed". | `snowflake/05_metadata.sql` loop 2 rows; `handover.md:71` | After the USAGE_VIEWER grant (T5), verify the section 2 columns and update the descriptions. |
+
+## Independent checks run
+Checks the reviewer ran itself, not copied from the handover.
+| Check | Query or command | Result |
+|---|---|---|
+| pytest | `.venv\Scripts\python.exe -B -m pytest tests -q -p no:cacheprovider` (DEMO_MODE=true) | `205 passed, 6 skipped in 7.95s` |
+| W4 tests incl. AppTests pages 2 and 4 | `pytest tests/test_metadata_cost.py -q` | `96 passed in 3.86s` |
+| F2 seed tests (step 5) | `pytest tests/test_metadata_cost.py -k field_guide_seed -q` | `32 passed, 64 deselected in 1.25s` |
+| Session | `SELECT CURRENT_ROLE(), CURRENT_SECONDARY_ROLES(), CURRENT_WAREHOUSE(), CURRENT_SESSION()` | SYSADMIN_CHILD, NONE, COMPUTE_WH_XS, 795007146988494 |
+| Scope (step 2) | `git log --oneline main..HEAD`; `git show --stat 1ef4a3f`; `git diff e62de05 1ef4a3f -- snowflake/05_metadata.sql` | 3 commits; 7 files in loop 2, all allowed; 05 change = seed rows + 1 comma |
+| F1 offline (step 4) | `pipeline_edges()` | `10 3` |
+| AC2 live (step 4) | OBJECT_DEPENDENCIES (service filter) LEFT JOIN the 7 object edges | 7 edges, 7 VERIFIED, 49 recorded, 2 lookup edges present |
+| F3 baselines (step 6) | Keyed counts in FIELD_GUIDE, LINEAGE_MAP, PRIVACY_CLASSIFICATION; INFORMATION_SCHEMA.TABLES AUDIT `V\_%` | 0, 0, 0, 0 (FIELD_GUIDE total 25). DELETEs not run |
+| F5, F6 (step 7) | `docs/phase4_handover.md:90,92`; `git ls-files multiagent/work/w4-metadata-cost`; `git diff 1ef4a3f -- scorecard.md` | Docs agree; brief.md and scorecard.md tracked; scorecard unchanged |
+| AC1, AC3 regression | INFORMATION_SCHEMA.COLUMNS; POLICY_REFERENCES; TABLE_PRIVILEGES | 285 columns, 0 comments; 0 policies; SYSADMIN_CHILD OWNERSHIP only |
+| AC4 regression | QUERY_ATTRIBUTION_HISTORY by calendar month | Nov 50.90, Dec 18.26; Oct is 56.47 by calendar month (the view body's 90-day window cuts October; it gave 53.49 in loop 1) |
+| AC5 | One WAREHOUSE_METERING_HISTORY probe | "does not exist or not authorized". Not worked around |
+| Reconciliation | FINANCIAL_KPIS.total_disbursed vs SUM(SILVER.LOANS.principal_amount) | MATCH 6,271,809,840.00 |
+
+### AC mapping
+| AC | Result | Note |
+|---|---|---|
+| AC1 | PASS | Live columns re-checked; all 08 view columns now have field guide seeds (file, not deployed) |
+| AC2 | PASS | 7 VERIFIED + 3 LOAD_EDGE, evidence corrected; edge-count test |
+| AC3 | PASS | Unchanged code; live 0 policies, direct grants only |
+| AC4 | PASS | Unchanged code; live attributed credits readable and labeled consumption |
+| AC5 | PASS | Probe not authorized; UNAVAILABLE / DELAYED tests green |
+| AC6 | PASS | Scan tests green; no new code |
+| AC7 | PASS | Demo and connected-error AppTests green |
+| AC8 | PASS | 205 passed, 6 skipped |
+
+## Gate decision
+- Rule: total at least 8 and no BLOCKER
+- Decision: PASS (10/10, no BLOCKER; no open MAJOR)
+- Next: Release (route via the Orchestrator). Gate 3 (PR review and merge) and T5 (deploy 05/08 section 1, USAGE_VIEWER grant) stay with the human. F7 and F8 are MINOR.
+
+---
+
 # Scorecard: w4-metadata-cost, loop 1
 
 - Reviewer: Reviewer agent (read-only session)

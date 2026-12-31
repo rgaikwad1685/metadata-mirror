@@ -24,3 +24,7 @@ Append only. One line per action. Newest at the bottom.
 | 2026-12-31 18:15 | Builder | F2 (D2): 32 FIELD_GUIDE seed rows for 5 AUDIT cost views in 05 (file only); parser-based test per 08 view column | 32 of 32 PASS; not deployed |
 | 2026-12-31 18:20 | Builder | F3 (D3), F5 (D5): rollback section in handover and docs/phase4_handover.md; docs agree V_QUERY_CREDITS_DAILY was executed | Baseline read-only: new 05 rows 0/0/0 live, no AUDIT V_* views exist |
 | 2026-12-31 18:30 | Builder | Loop 2 handover; pytest; commit incl. brief.md and scorecard.md unedited (F6, D6) | 205 passed, 6 skipped; local commit only, no push. Reviewer prompt (loop 2) handed to human for a NEW chat |
+| 2026-12-31 18:12 | Reviewer | Loop 2 review: session SYSADMIN_CHILD / NONE / COMPUTE_WH_XS (no USE needed); F1-F6 checked | F1, F2, F3, F5, F6 fixed; F4 accepted (D4); none reopened |
+| 2026-12-31 18:12 | Reviewer | Scored handover.md, loop 2 | 10/10, PASS |
+| 2026-12-31 19:43 | Release | Pre-push checks: branch, base, git status, pytest, diff scope, secret scan | main == origin/main == 61dc9d6; origin/main..HEAD = 458061e, e62de05, 1ef4a3f; only Reviewer scorecard.md/status.md uncommitted; 205 passed, 6 skipped; 13 changed files all allowed; no secrets |
+| 2026-12-31 19:43 | Release | Wrote release_notes.md from template | Scorecard loop 2 PASS 10/10; F7, F8 MINOR carried forward; 05/08 not deployed (T5) |
