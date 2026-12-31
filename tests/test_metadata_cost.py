@@ -63,6 +63,65 @@ def test_lineage_is_object_level_only():
     assert "column" not in " ".join(metadata_service.get_object_dependencies().columns).lower()
 
 
+def test_pipeline_has_seven_object_edges_and_three_load_edges():
+    edges = metadata_service.pipeline_edges()
+    load = [e for e in edges if e[0].endswith(".csv")]
+    assert (len(edges), len(load), len(edges) - len(load)) == (10, 3, 7)
+
+
+# --- field guide coverage of the 08 cost views (scorecard F2, brief D2) ---
+
+def _split_top_level(text: str) -> list[str]:
+    parts, depth, cur = [], 0, ""
+    for ch in text:
+        depth += (ch == "(") - (ch == ")")
+        if ch == "," and depth == 0:
+            parts.append(cur)
+            cur = ""
+        else:
+            cur += ch
+    return parts + [cur]
+
+
+def view_columns_08() -> dict[str, list[str]]:
+    """Output column names of every view in 08_cost_analysis.sql, parsed from the SQL itself."""
+    body = re.sub(r"/\*.*?\*/|--[^\n]*", "", SQL08, flags=re.S)
+    views = {}
+    for name, rest in re.findall(r"CREATE OR REPLACE VIEW (\w+)[^\n]*?\bAS\s*\n(.*?)(?=CREATE OR REPLACE VIEW|\Z)", body, re.S):
+        select = re.search(r"SELECT\s+(.*?)\s+FROM\s", rest, re.S).group(1)  # first branch defines the names
+        cols = []
+        for expr in _split_top_level(select):
+            alias = re.search(r"\bAS\s+(\w+)\s*$", expr.strip(), re.I)
+            cols.append((alias.group(1) if alias else expr.strip().split(".")[-1]).upper())
+        views[name.upper()] = cols
+    return views
+
+
+def field_guide_seed_keys() -> set[tuple[str, str, str]]:
+    block = re.search(r"MERGE INTO FIELD_GUIDE t USING \((.*?)\) s ON", SQL05, re.S).group(1)
+    return set(re.findall(r"\('(\w+)','(\w+)','(\w+)','", block))
+
+
+def test_08_views_are_parsed():
+    views = view_columns_08()
+    assert set(views) == {"V_QUERY_CREDITS_DAILY", "V_EXPENSIVE_QUERIES", "V_USAGE_FRESHNESS",
+                          "V_WAREHOUSE_CREDITS_DAILY", "V_CORTEX_CREDITS_DAILY"}
+    assert views["V_USAGE_FRESHNESS"] == ["SOURCE_VIEW", "LATEST_START_TIME", "DOCUMENTED_LATENCY_MIN"]
+    assert "BYTES_SPILLED" in views["V_EXPENSIVE_QUERIES"] and "CREDITS_IDLE" in views["V_WAREHOUSE_CREDITS_DAILY"]
+
+
+@pytest.mark.parametrize("view,column", [(v, c) for v, cols in view_columns_08().items() for c in cols])
+def test_every_08_view_column_has_field_guide_seed(view, column):
+    assert ("AUDIT", view, column) in field_guide_seed_keys()
+
+
+def test_cost_view_field_guide_credits_are_consumption_not_billing():
+    block = re.search(r"MERGE INTO FIELD_GUIDE t USING \((.*?)\) s ON", SQL05, re.S).group(1)
+    credit_rows = re.findall(r"\('AUDIT','V_\w+','(\w*CREDITS\w*)','NUMBER','([^']*)'", block)
+    assert credit_rows and all("bill" not in d.lower() or "not billing" in d.lower() for _, d in credit_rows)
+    assert any("not billing" in d.lower() for _, d in credit_rows)
+
+
 # --- field guide ---
 
 def test_field_guide_marks_source_and_never_invents():

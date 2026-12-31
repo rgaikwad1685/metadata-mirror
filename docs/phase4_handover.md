@@ -86,18 +86,36 @@ These numbers are **credits consumed, not billing.** Billing also depends on con
 ## Validation
 | Check | Result |
 |---|---|
-| pytest (DEMO_MODE=true) | `170 passed, 6 skipped` (61 Window 4 tests; skips are the opt-in live Snowpark tests) |
+| pytest (DEMO_MODE=true) | `205 passed, 6 skipped` (96 Window 4 tests; skips are the opt-in live Snowpark tests) |
 | Metadata SQL in services | Executed live: column catalog, field-guide join, dependency query, policy references, table privileges |
-| Lineage | 7 of 7 object edges VERIFIED against OBJECT_DEPENDENCIES; 3 file edges LOAD_EDGE |
+| Lineage | 10 pipeline edges = 7 object edges VERIFIED against OBJECT_DEPENDENCIES (`BY_NAME`, of 49 recorded) + 3 file edges LOAD_EDGE (re-run by Builder, loop 2) |
 | Privacy | 15 sensitive columns across 3 objects; 0 masking policies; grants verified for SYSADMIN_CHILD only |
-| Cost SQL in `08` section 1 | View bodies executed read-only (`V_EXPENSIVE_QUERIES`, `V_USAGE_FRESHNESS`) or compiled (`V_QUERY_CREDITS_DAILY`) |
+| Cost SQL in `08` section 1 | All three view bodies executed read-only as SELECTs: `V_QUERY_CREDITS_DAILY` (monthly totals in section 4), `V_EXPENSIVE_QUERIES`, `V_USAGE_FRESHNESS` |
 | Cost SQL in `08` section 2 | Not executable: no WAREHOUSE_METERING_HISTORY access. Column `credits_attributed_compute_queries` checked against Snowflake docs only |
 | Unavailable / delayed | Tests prove a failed query is shown as UNAVAILABLE (never demo or zero), and lag beyond documented latency is shown as DELAYED |
 
 ## Deployment (not done; needs human approval)
-1. `05_metadata.sql`: MERGE adds 2 lineage edges and 10 privacy rows (idempotent).
+1. `05_metadata.sql`: MERGE adds 2 lineage edges, 10 privacy rows and 32 field guide rows for the 5 AUDIT cost views (idempotent).
 2. `08_cost_analysis.sql` section 1 (3 views in AUDIT). Section 2 fails today with an authorization error. Skip it until an admin grants `SNOWFLAKE.USAGE_VIEWER` to SYSADMIN_CHILD, or to a dedicated cost role.
 3. Until 08 section 1 is deployed, the connected Cost page shows UNAVAILABLE for every cost table. That is correct behavior, not a defect.
+
+## Rollback (non-destructive)
+No step uses DROP, TRUNCATE or CREATE OR REPLACE TABLE. Each step needs human approval. Baseline checked read-only on 2026-12-31: the new 05 seed rows below are **absent** live (LINEAGE_MAP 0, PRIVACY_CLASSIFICATION 0, FIELD_GUIDE for AUDIT `V_*` 0), and **no** `AUDIT.V_*` cost view exists, from either 61dc9d6 or this branch. So rollback only has to undo what T5 deploys.
+
+1. **05 seed rows** (after T5). Delete only the Window 4 rows by key:
+   ```sql
+   DELETE FROM METADATA_MIRROR.GOVERNANCE.FIELD_GUIDE
+   WHERE schema_name = 'AUDIT' AND table_name IN ('V_QUERY_CREDITS_DAILY','V_EXPENSIVE_QUERIES','V_USAGE_FRESHNESS',
+                                                 'V_WAREHOUSE_CREDITS_DAILY','V_CORTEX_CREDITS_DAILY');   -- 32 rows
+   DELETE FROM METADATA_MIRROR.GOVERNANCE.LINEAGE_MAP
+   WHERE (source_object, target_object) IN (('BRONZE.RAW_CUSTOMERS','SILVER.LOANS'), ('BRONZE.RAW_LOANS','SILVER.PAYMENTS'));  -- 2 rows
+   DELETE FROM METADATA_MIRROR.GOVERNANCE.PRIVACY_CLASSIFICATION
+   WHERE (schema_name, table_name) IN (('SILVER','CUSTOMERS'), ('BRONZE','RAW_CUSTOMERS'))
+     AND column_name IN ('FULL_NAME','EMAIL','PHONE','PAN_NUMBER','DATE_OF_BIRTH');                       -- 10 rows
+   ```
+   Rows seeded before Window 4 are untouched. The Data Explorer then falls back to NAME_RULE for SILVER/BRONZE PII and NOT_DOCUMENTED for the cost views.
+2. **08 views** (after T5). Views are `CREATE OR REPLACE VIEW`, so the previous definitions can be restored from git: `git show 61dc9d6:snowflake/08_cost_analysis.sql > %TEMP%\08_prev.sql`, then run it as SYSADMIN_CHILD / COMPUTE_WH_XS. Caveats: 61dc9d6's `V_WAREHOUSE_CREDITS_DAILY` and `V_CORTEX_CREDITS_DAILY` also need metering access and will fail to create without USAGE_VIEWER; and 61dc9d6 has no `V_QUERY_CREDITS_DAILY` or `V_USAGE_FRESHNESS`, so restoring it leaves those two in place. Since none of these views existed before T5, the exact pre-T5 state also requires `DROP VIEW` of the Window 4 views, which this rollback does not do; that needs separate human approval (AGENTS.md forbids DROP for agents).
+3. **Code.** On `feature/w4-metadata-cost`: `git revert --no-edit <loop 2 commit> e62de05 458061e` (newest first), or simply do not merge the branch. Nothing has been pushed.
 
 ## Unsupported features
 - Idle warehouse consumption and metered warehouse credits (no WAREHOUSE_METERING_HISTORY access).
